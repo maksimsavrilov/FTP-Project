@@ -5,7 +5,7 @@
   "description" : "Distributed hosting management system",
   "documentation" : { },
   "id" : 1,
-  "lastModifiedDate" : "2026-10-15T10:16:26Z",
+  "lastModifiedDate" : "2026-12-04T09:31:30Z",
   "model" : {
     "deploymentNodes" : [ {
       "containerInstances" : [ {
@@ -14,7 +14,7 @@
         "id" : "140",
         "instanceId" : 1,
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.cfa9eb58-76af-458e-81c9-43cbeb0c8275.masterInstance"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.fe934062-7a0b-4e6f-94ef-4a58d0f5fb86.masterInstance"
         },
         "relationships" : [ {
           "description" : "Reads and writes state",
@@ -66,7 +66,7 @@
         "id" : "141",
         "instanceId" : 1,
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.cfa9eb58-76af-458e-81c9-43cbeb0c8275.databaseInstance"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.fe934062-7a0b-4e6f-94ef-4a58d0f5fb86.databaseInstance"
         },
         "tags" : "Container Instance"
       } ],
@@ -75,7 +75,7 @@
       "instances" : "1",
       "name" : "Master Node",
       "properties" : {
-        "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.cfa9eb58-76af-458e-81c9-43cbeb0c8275"
+        "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.fe934062-7a0b-4e6f-94ef-4a58d0f5fb86"
       },
       "tags" : "Element,Deployment Node"
     }, {
@@ -84,14 +84,14 @@
       "instances" : "1",
       "name" : "Authentication Node",
       "properties" : {
-        "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.e0adf3db-3f6f-42d0-86c5-3a5ded3a94aa"
+        "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.f9aee583-69c5-4ffe-90b0-e93aa23be21d"
       },
       "softwareSystemInstances" : [ {
         "environment" : "Production",
         "id" : "144",
         "instanceId" : 1,
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.e0adf3db-3f6f-42d0-86c5-3a5ded3a94aa.authServiceInstance"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.f9aee583-69c5-4ffe-90b0-e93aa23be21d.authServiceInstance"
         },
         "softwareSystemId" : "4",
         "tags" : "Software System Instance"
@@ -104,7 +104,7 @@
         "id" : "148",
         "instanceId" : 1,
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.0103f2ad-fc1a-4635-86d9-3a4d5eb481c7.webAgentInstance"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.a8d3d9d3-a706-4c86-8b1b-d8aa9e9568c1.webAgentInstance"
         },
         "relationships" : [ {
           "description" : "Reports state and heartbeat via REST/HTTP",
@@ -128,7 +128,7 @@
         "id" : "151",
         "instanceId" : 1,
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.0103f2ad-fc1a-4635-86d9-3a4d5eb481c7.webServiceInstance"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.a8d3d9d3-a706-4c86-8b1b-d8aa9e9568c1.webServiceInstance"
         },
         "tags" : "Container Instance"
       }, {
@@ -137,7 +137,7 @@
         "id" : "153",
         "instanceId" : 1,
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.0103f2ad-fc1a-4635-86d9-3a4d5eb481c7.dnsAgentInstance"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.a8d3d9d3-a706-4c86-8b1b-d8aa9e9568c1.dnsAgentInstance"
         },
         "relationships" : [ {
           "description" : "Reports state and heartbeat via REST/HTTP",
@@ -154,7 +154,7 @@
         "id" : "156",
         "instanceId" : 1,
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.0103f2ad-fc1a-4635-86d9-3a4d5eb481c7.mailAgentInstance"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.a8d3d9d3-a706-4c86-8b1b-d8aa9e9568c1.mailAgentInstance"
         },
         "relationships" : [ {
           "description" : "Reports state and heartbeat via REST/HTTP",
@@ -174,7 +174,7 @@
         "id" : "147",
         "name" : "Node-local Bootstrap",
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.0103f2ad-fc1a-4635-86d9-3a4d5eb481c7.webBootstrap"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.a8d3d9d3-a706-4c86-8b1b-d8aa9e9568c1.webBootstrap"
         },
         "relationships" : [ {
           "description" : "Deploys and starts",
@@ -197,7 +197,7 @@
         "id" : "161",
         "name" : "bindRuntime",
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.0103f2ad-fc1a-4635-86d9-3a4d5eb481c7.0301d707-a666-4075-bf48-f4b063349d93"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.a8d3d9d3-a706-4c86-8b1b-d8aa9e9568c1.b8c37495-c959-421e-98e7-994d02314527"
         },
         "relationships" : [ {
           "description" : "Managed by",
@@ -214,7 +214,7 @@
         "id" : "163",
         "name" : "postfixRuntime",
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.0103f2ad-fc1a-4635-86d9-3a4d5eb481c7.9c41bb36-e2d6-4ff5-a655-f24ca9f1a09d"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.a8d3d9d3-a706-4c86-8b1b-d8aa9e9568c1.ce1429a6-e884-4c4b-af8b-02d2f089fc5c"
         },
         "relationships" : [ {
           "description" : "Managed by",
@@ -231,7 +231,7 @@
         "id" : "165",
         "name" : "qmailRuntime",
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.0103f2ad-fc1a-4635-86d9-3a4d5eb481c7.cd295441-6d0d-48a5-a8c0-9e4cf3a4d7bc"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.a8d3d9d3-a706-4c86-8b1b-d8aa9e9568c1.f14baa44-c1ce-4f67-b029-077e9713ebed"
         },
         "relationships" : [ {
           "description" : "Managed by",
@@ -248,7 +248,7 @@
         "id" : "167",
         "name" : "CourierRuntime",
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.0103f2ad-fc1a-4635-86d9-3a4d5eb481c7.b323ce93-c357-444d-b616-f8c3a0114319"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.a8d3d9d3-a706-4c86-8b1b-d8aa9e9568c1.3b9226d3-3a8d-41e4-8401-5528ede77b14"
         },
         "relationships" : [ {
           "description" : "Managed by",
@@ -263,7 +263,7 @@
       "instances" : "1",
       "name" : "Worker Node",
       "properties" : {
-        "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.0103f2ad-fc1a-4635-86d9-3a4d5eb481c7"
+        "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.a8d3d9d3-a706-4c86-8b1b-d8aa9e9568c1"
       },
       "tags" : "Element,Deployment Node"
     }, {
@@ -273,7 +273,7 @@
         "id" : "170",
         "instanceId" : 1,
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.d4086e85-8796-45a8-bd05-ba9795a4388d.dbAgentInstance"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.28fae432-5562-4e3b-88e4-81daef491c07.dbAgentInstance"
         },
         "relationships" : [ {
           "description" : "Reports state and heartbeat via REST/HTTP",
@@ -293,7 +293,7 @@
         "id" : "173",
         "name" : "mysqlRuntime",
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.d4086e85-8796-45a8-bd05-ba9795a4388d.db94fd5e-0598-4e96-bb99-fb8e2cfddcce"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.28fae432-5562-4e3b-88e4-81daef491c07.6602919e-f5ce-4f51-a594-8d3c1ab74da2"
         },
         "relationships" : [ {
           "description" : "Managed by",
@@ -310,7 +310,7 @@
         "id" : "175",
         "name" : "postgresqlRuntime",
         "properties" : {
-          "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.d4086e85-8796-45a8-bd05-ba9795a4388d.6dbd30d7-6546-4c8a-8965-d92b96e5ec62"
+          "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.28fae432-5562-4e3b-88e4-81daef491c07.41579b97-6e8e-48b7-a9d0-46ce8a215212"
         },
         "relationships" : [ {
           "description" : "Managed by",
@@ -325,7 +325,7 @@
       "instances" : "1",
       "name" : "Database Worker Node",
       "properties" : {
-        "structurizr.dsl.identifier" : "e1a6b40c-e04b-4ceb-9e2d-ad7b9fd59de0.d4086e85-8796-45a8-bd05-ba9795a4388d"
+        "structurizr.dsl.identifier" : "8dcec83f-0bd7-4bb3-8168-8a7d32f3bb07.28fae432-5562-4e3b-88e4-81daef491c07"
       },
       "tags" : "Element,Deployment Node"
     } ],

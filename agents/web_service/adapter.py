@@ -36,7 +36,7 @@ class NginxRuntime:
         self, service_id: str, version: int, configuration: str
     ) -> dict[str, Any]:
         target = self._service_path(service_id)
-        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+        if isinstance(version, bool) or version < 1:
             raise AdapterError("INVALID_VERSION", "version must be a positive integer")
         if not configuration.strip():
             raise AdapterError(
@@ -118,7 +118,7 @@ class NginxRuntime:
         return True
 
     def _service_path(self, service_id: str) -> Path:
-        if not isinstance(service_id, str) or not re.fullmatch(
+        if not re.fullmatch(
             r"[A-Za-z0-9_-]{1,128}", service_id
         ):
             raise AdapterError(
