@@ -1,33 +1,30 @@
 services:
   master:
-    image: ghcr.io/maksimsavrilov/ftp-project-master:${IMAGE_TAG:?Set IMAGE_TAG to a published immutable image tag}
+    build:
+      context: .
+      dockerfile: master/Dockerfile
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
       AUTH_SERVICE_URL: ${AUTH_SERVICE_URL:-http://auth:8001}
       MASTER_AGENT_TOKEN: ${MASTER_AGENT_TOKEN:?Set MASTER_AGENT_TOKEN}
       NODE_BOOTSTRAP_CREDENTIAL: ${NODE_BOOTSTRAP_CREDENTIAL:?Set NODE_BOOTSTRAP_CREDENTIAL}
       NODE_CREDENTIAL_SECRET: ${NODE_CREDENTIAL_SECRET:?Set NODE_CREDENTIAL_SECRET}
+      MASTER_CREATE_SCHEMA: "true"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
       auth:
         condition: service_started
     networks:
-        - hosting
-        - zitadel
-    labels:
-      - traefik.enable=true
-      - traefik.docker.network=zitadel
-      - traefik.http.services.master.loadbalancer.server.port=8000
-      - traefik.http.routers.master.rule=Host(`${MASTER_PUBLIC_HOST:?Set MASTER_PUBLIC_HOST}`)
-      - traefik.http.routers.master.entrypoints=websecure
-      - traefik.http.routers.master.tls.certresolver=letsencrypt
+      - hosting
     restart: unless-stopped
 
   web-agent:
-    image: ghcr.io/maksimsavrilov/ftp-project-web-agent:${IMAGE_TAG:?Set IMAGE_TAG to a published immutable image tag}
+    build:
+      context: .
+      dockerfile: agents/web_agent/Dockerfile
     environment:
       MASTER_AGENT_TOKEN: ${MASTER_AGENT_TOKEN:?Set MASTER_AGENT_TOKEN}
       MASTER_SERVICE_URL: ${MASTER_SERVICE_URL:-http://master:8000}
@@ -38,22 +35,26 @@ services:
       WEB_AGENT_LOG_LEVEL: ${WEB_AGENT_LOG_LEVEL:-info}
       WEB_SERVICE_SOCKET: /run/web-service/adapter.sock
     ports:
-      - "${WEB_AGENT_PORT:-8002}:8002"
+      - "127.0.0.1:${WEB_AGENT_PORT:-8002}:8002"
     volumes:
       - web-adapter-socket:/run/web-service
     depends_on:
       web-service:
         condition: service_healthy
+      master:
+        condition: service_started
     restart: unless-stopped
     networks:
       - hosting
 
   web-service:
-    image: ghcr.io/maksimsavrilov/ftp-project-web-service:${IMAGE_TAG:?Set IMAGE_TAG to a published immutable image tag}
+    build:
+      context: .
+      dockerfile: agents/web_service/Dockerfile
     environment:
       WEB_SERVICE_SOCKET: /run/web-service/adapter.sock
     ports:
-      - "${WEB_SERVICE_HTTP_PORT:-80}:80"
+      - "127.0.0.1:${WEB_SERVICE_HTTP_PORT:-8081}:80"
     volumes:
       - web-adapter-socket:/run/web-service
     healthcheck:
@@ -73,42 +74,33 @@ services:
     restart: unless-stopped
     networks:
       - hosting
-      - zitadel
-    labels:
-      - traefik.enable=true
-      - traefik.docker.network=zitadel
-      - traefik.http.services.web-service.loadbalancer.server.port=80
-      - traefik.http.routers.web-service.rule=Host(`${WEB_PUBLIC_HOST:?Set WEB_PUBLIC_HOST}`)
-      - traefik.http.routers.web-service.entrypoints=websecure
-      - traefik.http.routers.web-service.tls.certresolver=letsencrypt
 
   auth:
-    image: ghcr.io/maksimsavrilov/ftp-project-auth:${IMAGE_TAG:?Set IMAGE_TAG to a published immutable image tag}
+    build:
+      context: .
+      dockerfile: auth/Dockerfile
     environment:
       ZITADEL_URL: ${ZITADEL_URL:-http://zitadel-api:8080}
-      ZITADEL_ISSUER: https://${ZITADEL_DOMAIN:?Set ZITADEL_DOMAIN}
-      AUTH_LOGIN_REDIRECT_URI: https://${AUTH_PUBLIC_HOST:?Set AUTH_PUBLIC_HOST}/v1/login/callback
+      ZITADEL_ISSUER: http://identity.localhost:8080
+      AUTH_LOGIN_REDIRECT_URI: http://localhost:8001/v1/login/callback
       ZITADEL_CLIENT_ID: ${ZITADEL_CLIENT_ID:?Set ZITADEL_CLIENT_ID to the ZITADEL OAuth client ID}
       ZITADEL_CLIENT_SECRET: ${ZITADEL_CLIENT_SECRET:?Set ZITADEL_CLIENT_SECRET to the ZITADEL OAuth client secret}
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     depends_on:
+      zitadel-api:
+        condition: service_healthy
+      zitadel-login:
+        condition: service_healthy
       zitadel-proxy:
         condition: service_started
     networks:
       - zitadel
       - hosting
-    labels:
-      - traefik.enable=true
-      - traefik.docker.network=zitadel
-      - traefik.http.services.auth.loadbalancer.server.port=8001
-      - traefik.http.routers.auth.rule=Host(`${AUTH_PUBLIC_HOST:?Set AUTH_PUBLIC_HOST}`)
-      - traefik.http.routers.auth.entrypoints=websecure
-      - traefik.http.routers.auth.tls.certresolver=letsencrypt
     restart: unless-stopped
 
   postgres:
-    image: ${POSTGRES_IMAGE}
+    image: ${POSTGRES_IMAGE:-postgres:17.2}
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD}
@@ -130,50 +122,37 @@ services:
       - hosting
 
   zitadel-proxy:
-    image: ${TRAEFIK_IMAGE}
-    restart: unless-stopped
+    image: ${TRAEFIK_IMAGE:-traefik:v3.7.7}
     command:
-      - --providers.docker=true
-      - --providers.docker.exposedbydefault=false
-      - --providers.docker.network=zitadel
-      - --entrypoints.web.address=:80
-      - --entrypoints.websecure.address=:443
-      - --entrypoints.web.http.redirections.entrypoint.to=websecure
-      - --entrypoints.web.http.redirections.entrypoint.scheme=https
-      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:?Set ACME_EMAIL}
-      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
-      - --certificatesresolvers.letsencrypt.acme.httpchallenge=true
-      - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
-      - --api.dashboard=${TRAEFIK_DASHBOARD_ENABLED}
-      - --api.insecure=false
-      - --ping=true
-      - --ping.entrypoint=web
-      - --log.level=${TRAEFIK_LOG_LEVEL}
-      - --accesslog=${TRAEFIK_ACCESSLOG_ENABLED}
+      - --entrypoints.web.address=:8080
+      - --providers.file.filename=/etc/traefik/dynamic/zitadel.yml
+      - --providers.file.watch=true
+      - --log.level=INFO
     ports:
-      - ${PROXY_HTTP_PUBLISHED_PORT}:80
-      - ${PROXY_HTTPS_PUBLISHED_PORT}:443
-    networks:
-      - zitadel
+      - "127.0.0.1:8080:8080"
     volumes:
-    - /run/user/1000/podman/podman.sock:/var/run/docker.sock:ro
-    - traefik-acme:/letsencrypt
+      - ./zitadel-traefik.yml:/etc/traefik/dynamic/zitadel.yml:ro
+    networks:
+      zitadel:
+        aliases:
+          - identity.localhost
     depends_on:
       zitadel-api:
         condition: service_healthy
       zitadel-login:
         condition: service_healthy
+    restart: unless-stopped
 
   zitadel-api:
-    image: ghcr.io/zitadel/zitadel:${ZITADEL_VERSION}
+    image: ghcr.io/zitadel/zitadel:${ZITADEL_VERSION:-2.71.6}
     restart: unless-stopped
     user: "0"
     command: start-from-init --masterkey "${ZITADEL_MASTERKEY:?Set ZITADEL_MASTERKEY (32 characters)}"
     environment:
       ZITADEL_PORT: 8080
-      ZITADEL_EXTERNALDOMAIN: ${ZITADEL_DOMAIN:?Set ZITADEL_DOMAIN}
-      ZITADEL_EXTERNALPORT: ${ZITADEL_EXTERNALPORT}
-      ZITADEL_EXTERNALSECURE: ${ZITADEL_EXTERNALSECURE}
+      ZITADEL_EXTERNALDOMAIN: identity.localhost
+      ZITADEL_EXTERNALPORT: 8080
+      ZITADEL_EXTERNALSECURE: false
       ZITADEL_TLS_ENABLED: false
 
       ZITADEL_DATABASE_POSTGRES_DSN: ${ZITADEL_DATABASE_POSTGRES_DSN:?Set ZITADEL_DATABASE_POSTGRES_DSN}
@@ -190,23 +169,11 @@ services:
       # ZITADEL_FIRSTINSTANCE_ORG_HUMAN_LASTNAME: ${ZITADEL_FIRSTINSTANCE_ORG_HUMAN_LASTNAME}
 
       ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: true
-      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: ${ZITADEL_PUBLIC_SCHEME}://${ZITADEL_DOMAIN}:${ZITADEL_EXTERNALPORT}/ui/v2/login/
-      ZITADEL_OIDC_DEFAULTLOGINURLV2: ${ZITADEL_PUBLIC_SCHEME}://${ZITADEL_DOMAIN}:${ZITADEL_EXTERNALPORT}/ui/v2/login/login?authRequest=
-      ZITADEL_OIDC_DEFAULTLOGOUTURLV2: ${ZITADEL_PUBLIC_SCHEME}://${ZITADEL_DOMAIN}:${ZITADEL_EXTERNALPORT}/ui/v2/login/logout?post_logout_redirect=
-      ZITADEL_SAML_DEFAULTLOGINURLV2: ${ZITADEL_PUBLIC_SCHEME}://${ZITADEL_DOMAIN}:${ZITADEL_EXTERNALPORT}/ui/v2/login/login?samlRequest=
-
-      ZITADEL_LOGSTORE_ACCESS_STDOUT_ENABLED: ${ZITADEL_ACCESS_LOG_STDOUT_ENABLED}
-
-      ZITADEL_INSTRUMENTATION_TRACE_EXPORTER_TYPE: ${ZITADEL_INSTRUMENTATION_TRACE_EXPORTER_TYPE}
-      ZITADEL_INSTRUMENTATION_TRACE_EXPORTER_ENDPOINT: ${ZITADEL_INSTRUMENTATION_TRACE_EXPORTER_ENDPOINT}
-      ZITADEL_INSTRUMENTATION_TRACE_EXPORTER_INSECURE: ${ZITADEL_INSTRUMENTATION_TRACE_EXPORTER_INSECURE}
-      ZITADEL_INSTRUMENTATION_SERVICENAME: ${ZITADEL_INSTRUMENTATION_SERVICENAME}
-
-      ZITADEL_CACHES_CONNECTORS_REDIS_ENABLED: ${ZITADEL_CACHES_CONNECTORS_REDIS_ENABLED}
-      ZITADEL_CACHES_CONNECTORS_REDIS_URL: ${ZITADEL_CACHES_CONNECTORS_REDIS_URL}
-      ZITADEL_CACHES_INSTANCE_CONNECTOR: ${ZITADEL_CACHES_INSTANCE_CONNECTOR}
-      ZITADEL_CACHES_MILESTONES_CONNECTOR: ${ZITADEL_CACHES_MILESTONES_CONNECTOR}
-      ZITADEL_CACHES_ORGANIZATION_CONNECTOR: ${ZITADEL_CACHES_ORGANIZATION_CONNECTOR}
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: http://identity.localhost:8080/ui/v2/login/
+      ZITADEL_OIDC_DEFAULTLOGINURLV2: http://identity.localhost:8080/ui/v2/login/login?authRequest=
+      ZITADEL_OIDC_DEFAULTLOGOUTURLV2: http://identity.localhost:8080/ui/v2/login/logout?post_logout_redirect=
+      ZITADEL_SAML_DEFAULTLOGINURLV2: http://identity.localhost:8080/ui/v2/login/login?samlRequest=
+      ZITADEL_LOGSTORE_ACCESS_STDOUT_ENABLED: true
 
     healthcheck:
       test:
@@ -224,59 +191,15 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    labels:
-      - traefik.enable=true
-      - traefik.docker.network=zitadel
-
-      - traefik.http.services.zitadel-api.loadbalancer.server.port=8080
-      - traefik.http.services.zitadel-api.loadbalancer.server.scheme=h2c
-
-      - traefik.http.middlewares.zitadel-strip-api.stripprefix.prefixes=/api
-      - traefik.http.middlewares.zitadel-strip-api.stripprefix.forceSlash=false
-
-      # Note: no dedicated gRPC router needed. All gRPC and Connect-RPC traffic
-      # is handled by the catch-all router below since the backend already uses h2c.
-
-      - traefik.http.routers.zitadel-api-alias-web.rule=Host(`${ZITADEL_DOMAIN:?Set ZITADEL_DOMAIN}`) && PathPrefix(`/api`)
-      - traefik.http.routers.zitadel-api-alias-web.entrypoints=websecure
-      - traefik.http.routers.zitadel-api-alias-web.tls.certresolver=letsencrypt
-      - traefik.http.routers.zitadel-api-alias-web.middlewares=zitadel-strip-api
-      - traefik.http.routers.zitadel-api-alias-web.service=zitadel-api
-      - traefik.http.routers.zitadel-api-alias-web.priority=200
-
-      - traefik.http.routers.zitadel-api-alias-websecure.rule=Host(`${ZITADEL_DOMAIN:?Set ZITADEL_DOMAIN}`) && PathPrefix(`/api`)
-      - traefik.http.routers.zitadel-api-alias-websecure.entrypoints=websecure
-      - traefik.http.routers.zitadel-api-alias-websecure.tls=true
-      - traefik.http.routers.zitadel-api-alias-websecure.middlewares=zitadel-strip-api
-      - traefik.http.routers.zitadel-api-alias-websecure.service=zitadel-api
-      - traefik.http.routers.zitadel-api-alias-websecure.priority=200
-
-      - traefik.http.routers.zitadel-canonical-web.rule=Host(`${ZITADEL_DOMAIN:?Set ZITADEL_DOMAIN}`) && !PathPrefix(`/ui/v2/login`) && !PathPrefix(`/api`) && !Path(`/`)
-      - traefik.http.routers.zitadel-canonical-web.entrypoints=websecure
-      - traefik.http.routers.zitadel-canonical-web.tls.certresolver=letsencrypt
-      - traefik.http.routers.zitadel-canonical-web.service=zitadel-api
-      - traefik.http.routers.zitadel-canonical-web.priority=100
-
-      - traefik.http.routers.zitadel-canonical-websecure.rule=Host(`${ZITADEL_DOMAIN:?Set ZITADEL_DOMAIN}`) && !PathPrefix(`/ui/v2/login`) && !PathPrefix(`/api`) && !Path(`/`)
-      - traefik.http.routers.zitadel-canonical-websecure.entrypoints=websecure
-      - traefik.http.routers.zitadel-canonical-websecure.tls=true
-      - traefik.http.routers.zitadel-canonical-websecure.service=zitadel-api
-      - traefik.http.routers.zitadel-canonical-websecure.priority=100
-
   zitadel-login:
-    image: ghcr.io/zitadel/zitadel-login:${ZITADEL_VERSION}
+    image: ghcr.io/zitadel/zitadel-login:${ZITADEL_VERSION:-2.71.6}
     restart: unless-stopped
     user: "0"
     environment:
-      ZITADEL_API_URL: http://zitadel-api:8080
+      ZITADEL_API_URL: http://identity.localhost:8080
       NEXT_PUBLIC_BASE_PATH: /ui/v2/login
       ZITADEL_SERVICE_USER_TOKEN_FILE: /zitadel/bootstrap/login-client.pat
-      CUSTOM_REQUEST_HEADERS: Host:${ZITADEL_DOMAIN},X-Forwarded-Proto:${ZITADEL_PUBLIC_SCHEME}
-
-      # Future-ready placeholders for upcoming Login OTEL support.
-      # OTEL_SERVICE_NAME: ${LOGIN_OTEL_SERVICE_NAME}
-      # OTEL_EXPORTER_OTLP_ENDPOINT: ${LOGIN_OTEL_EXPORTER_OTLP_ENDPOINT}
-      # OTEL_EXPORTER_OTLP_PROTOCOL: ${LOGIN_OTEL_EXPORTER_OTLP_PROTOCOL}
+      CUSTOM_REQUEST_HEADERS: Host:identity.localhost,X-Forwarded-Proto:http
     healthcheck:
       test:
         - CMD
@@ -289,44 +212,15 @@ services:
       start_period: 20s
     volumes:
       - zitadel-bootstrap:/zitadel/bootstrap:ro
+    # Keep the original local Login V2 address available for an already-initialized
+    # ZITADEL volume whose stored Login V2 base URI still points to port 3000.
+    ports:
+      - "127.0.0.1:3000:3000"
     networks:
       - zitadel
     depends_on:
       zitadel-api:
         condition: service_healthy
-    labels:
-      - traefik.enable=true
-      - traefik.docker.network=zitadel
-      - traefik.http.services.zitadel-login.loadbalancer.server.port=3000
-
-      - traefik.http.middlewares.zitadel-root-rewrite.replacepath.path=/ui/v2/login/
-
-      - traefik.http.routers.zitadel-root-web.rule=Host(`${ZITADEL_DOMAIN:?Set ZITADEL_DOMAIN}`) && Path(`/`)
-      - traefik.http.routers.zitadel-root-web.entrypoints=web
-      - traefik.http.routers.zitadel-root-web.middlewares=zitadel-root-rewrite
-      - traefik.http.routers.zitadel-root-web.service=zitadel-login
-      - traefik.http.routers.zitadel-root-web.priority=400
-
-      - traefik.http.routers.zitadel-root-websecure.rule=Host(`${ZITADEL_DOMAIN:?Set ZITADEL_DOMAIN}`) && Path(`/`)
-      - traefik.http.routers.zitadel-root-websecure.entrypoints=websecure
-      - traefik.http.routers.zitadel-root-web.tls.certresolver=letsencrypt
-      - traefik.http.routers.zitadel-root-websecure.tls=true
-      - traefik.http.routers.zitadel-root-websecure.middlewares=zitadel-root-rewrite
-      - traefik.http.routers.zitadel-root-websecure.service=zitadel-login
-      - traefik.http.routers.zitadel-root-websecure.priority=400
-
-      - traefik.http.routers.zitadel-login-web.rule=Host(`${ZITADEL_DOMAIN:?Set ZITADEL_DOMAIN}`) && PathPrefix(`/ui/v2/login`)
-      - traefik.http.routers.zitadel-login-web.entrypoints=web
-      - traefik.http.routers.zitadel-login-web.service=zitadel-login
-      - traefik.http.routers.zitadel-login-web.priority=250
-
-      - traefik.http.routers.zitadel-login-websecure.rule=Host(`${ZITADEL_DOMAIN:?Set ZITADEL_DOMAIN}`) && PathPrefix(`/ui/v2/login`)
-      - traefik.http.routers.zitadel-login-websecure.entrypoints=websecure
-      - traefik.http.routers.zitadel-login-websecure.tls=true
-      - traefik.http.routers.zitadel-login-websecure.service=zitadel-login
-      - traefik.http.routers.zitadel-login-websecure.priority=250
-
-
   # redis:
   #   image: ${REDIS_IMAGE}
   #   restart: unless-stopped
@@ -361,5 +255,4 @@ networks:
 volumes:
   postgres-data:
   zitadel-bootstrap:
-  traefik-acme:
   web-adapter-socket:

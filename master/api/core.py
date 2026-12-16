@@ -472,7 +472,12 @@ class MasterApi:
             return _node_body(node)
         return self._call(request_id, operation)
 
-    def register_node(self, body: dict[str, Any], request_id: str | None = None) -> ApiResponse:
+    def register_node(
+        self,
+        body: dict[str, Any],
+        credential: str | None = None,
+        request_id: str | None = None,
+    ) -> ApiResponse:
         request_id = self._request_id(request_id)
         def operation() -> dict[str, Any]:
             request = NodeRegistrationRequest.from_dict(body)

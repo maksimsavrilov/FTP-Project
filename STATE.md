@@ -7,7 +7,7 @@
 - Repo URL `https://github.com/maksimsavrilov/FTP-Project.git`
 - Last verified commit: `68b92060da3b97be7a894ea8f9dfc87a0e19d102`
 - Current focus: Master, Auth Service, Agents and reconciliation boundaries
-- Status: Production Compose stack is running and the user-facing authentication foundation is implemented, including access-token validation, introspection, and CLI user sessions
+- Status: Local Podman prototype is running from `docker-compose.prod.yml`; service endpoints, Web Agent registration, and ZITADEL Login V2 routing through the local proxy are verified. `/ui/login` is the legacy V1 path; V2 is `/ui/v2/login`. The interactive CLI login and authorized user-creation operation remain unverified until a demo client and role-assigned user are configured.
 
 ---
 
@@ -292,21 +292,28 @@ architecture review.
 
 ## Implementation Plan
 
+### Objective
+
+An operator can deploy and demonstrate the Master, Authentication Service, PostgreSQL, Web Agent, and Web service locally with Podman through `docker-compose.prod.yml`, without a remote host, public DNS, or public TLS.
+
+Acceptance: the documented `podman compose -f docker-compose.prod.yml` flow starts the stack from the repository, its service health checks pass, the operator can complete the configured CLI login and one authorized CLI-to-Master operation over loopback HTTP, and Master state survives restarting application containers.
+
+Non-goals: production deployment, public DNS/TLS ingress, remote-host CD or rollback, Kubernetes/Terraform, and DNS/Mail/DB Agent deployment.
 
 ### Steps
 
-1. Make `docker-compose.prod.yml` a reproducible single-host Docker Compose deployment using explicit versioned images for Master, Authentication Service, Web Agent, and Web service; require production secrets and public endpoint/TLS configuration, preserve durable PostgreSQL and ZITADEL state, and keep internal service ports private. Verify rendered production configuration with all required settings supplied.
-2. Add GitHub Actions CI to run the existing project test command and build/publish the four project images to GHCR, tagging each successful source revision with an immutable commit identifier and publishing release tags.
-3. Add GitHub Actions CD to deploy a selected, already-published image revision to the production Docker host over SSH, run Compose health/smoke checks, and support rollback to the previous image revision without deleting persistent volumes.
-4. Write a user-facing production deployment runbook covering host/environment preparation, a component topology diagram, credentials and DNS/TLS setup, ordered per-component deployment/configuration/health checks, CLI setup, upgrades, rollback, backup/restore, and troubleshooting. Clearly identify DNS, Mail, and DB Agents as not yet deployable because their implementations and images are absent.
+1. Adapt `docker-compose.prod.yml` for local Podman: build the four FTP project images from their existing Dockerfiles, pull official PostgreSQL and ZITADEL API/login images as needed, bind local application endpoints to loopback HTTP ports, and keep the existing durable database volumes and Web Agent/Web service socket boundary. Route `/ui/v2/login` to the Login UI and other ZITADEL paths to the API through a local HTTP proxy; use `identity.localhost` as the shared issuer host without public DNS or TLS.
+2. Update the Auth Service login and introspection path to request ZITADEL's project-role scope and map only an explicitly assigned `user:write` role from the configured project's verified introspection claim to the existing `user:write` permission; retain denial when the role is absent and add focused tests for both outcomes.
+3. Finish any remaining local environment values and document Podman startup, ZITADEL client/user setup (including assignment of the `user:write` project role), CLI login, and the authorized CLI-to-Master demonstration; use the existing Master (`localhost:8000`) and Auth (`localhost:8001`) CLI defaults and explain which official images require network access unless cached.
+4. Verify the local mode through `docker-compose.prod.yml`: render configuration, build/start the stack with Podman, check service health and local endpoints, complete login and the role-authorized CLI-to-Master operation, and confirm Master state survives restarting application containers.
 
 ### Current Step
 
-Make `docker-compose.prod.yml` a reproducible single-host Docker Compose deployment using explicit versioned images for Master, Authentication Service, Web Agent, and Web service; require production secrets and public endpoint/TLS configuration, preserve durable PostgreSQL and ZITADEL state, and keep internal service ports private. Verify rendered production configuration with all required settings supplied.
+Complete the interactive ZITADEL CLI login and role-authorized CLI-to-Master operation after configuring the demo client and `user:write` user; then confirm state survives restarting application containers. Compose rendering, local startup, service endpoints, Web Agent registration, and Master state persistence across Master restart have been verified.
 
 ### Plan Status
 
-IN_PROGRESS
+IN_PROGRESS — local stack verification is complete; interactive OAuth setup and CLI authorization are pending.
 
 ---
 
@@ -348,25 +355,28 @@ Historical information belongs in Git history.
 
 Status: findings
 
-Review: The Master-to-Web-Agent reconciliation path is implemented and its
-focused persistence/API tests pass. The new objective is the fastest usable
-prototype with automated CI/CD and complete user-facing production deployment
-instructions. The user selected Docker Compose first, resolving the Compose
-versus Kubernetes/Terraform deployment fork. This matches the existing
-production Compose stack and the README's preference for simple infrastructure.
-The canonical C4 model keeps Master, authentication, PostgreSQL and Worker
-Nodes as separate responsibilities; the prototype may colocate these
-containers on one Docker host without changing those ownership boundaries.
-Current deployment gaps: no CI/CD workflows exist; production Compose builds
-images locally, contains a Podman-specific socket path, publishes internal
-service ports, and does not provide a complete public TLS ingress setup. Only
-the Web Agent and Web service have implementations/images; DNS, Mail and DB
-Agents are architectural components without deployable implementations.
-The planned iteration therefore makes the current Compose deployment
-reproducible, automates test/build/publish/deploy with rollback, and documents
-host preparation and every currently deployable component. The runbook must
-state the unavailable Agent components plainly; it must not imply that they
-can already be deployed. Kubernetes and Terraform are outside this iteration.
+Review: The product objective remains a demonstrable local Podman deployment,
+and `docker-compose.prod.yml` is the intended deployment entry point. The
+current development Compose file contains only DSL/Plesk tools, while the
+production file assumes public hostnames and HTTPS/ACME. The plan now adapts
+that existing production file for a local HTTP mode rather than adding a
+competing Compose file. The existing Master, Auth Service, Web Agent, Web
+service, PostgreSQL, and ZITADEL containers cover the local prototype scope.
+The local mode must keep control-plane, authentication, and database roles
+separate, preserve the Web Agent/Web service split and shared socket, and avoid
+giving the Agent host container-management access. ZITADEL's issuer, callback,
+and login UI URLs must work from both the host browser and containers; this is
+the main integration risk. A review of the authentication path found that CLI
+login requests only `openid profile email`, while a Master user creation
+requires `user:write` and Auth checks that permission against introspected token
+scopes. Therefore a standard login token cannot satisfy the existing CLI
+acceptance scenario. The minimum secure correction is to request the configured
+ZITADEL project-role claim and map only an explicitly assigned `user:write`
+role to that existing permission; users without the role remain denied. No C4
+or domain-model change is required. The existing
+GitHub Actions CI workflow remains useful for tests and image publishing, but
+remote CD and the production runbook are deferred. Local mode must not require
+a VM, public DNS, TLS certificates, or remote infrastructure.
 
 ## Last Test Result
 

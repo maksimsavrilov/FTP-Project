@@ -20,6 +20,7 @@ class IntrospectionResult:
     subject_type: str
     scopes: list[str]
     expires_at: str | None
+    project_roles: list[str] | None = None
 
 
 class ZitadelClient:
@@ -42,7 +43,7 @@ class ZitadelClient:
             'client_id': client_id,
             'redirect_uri': redirect_uri,
             'response_type': 'code',
-            'scope': 'openid profile email',
+            'scope': 'openid profile email urn:zitadel:iam:org:project:role:user:write',
             'state': state,
         })}"
 
@@ -117,11 +118,28 @@ class ZitadelClient:
             scope_list = scopes
         else:
             scope_list = []
+        project_roles = body.get("urn:zitadel:iam:org:project:roles")
+        assigned_roles = []
+        if isinstance(project_roles, dict):
+            for role, organizations in project_roles.items():
+                if (
+                    isinstance(role, str)
+                    and isinstance(organizations, dict)
+                    and any(
+                        isinstance(org_id, str)
+                        and org_id
+                        and isinstance(domain, str)
+                        and domain
+                        for org_id, domain in organizations.items()
+                    )
+                ):
+                    assigned_roles.append(role)
         return IntrospectionResult(
             subject_id=body["sub"],
             subject_type="USER" if isinstance(body.get("username"), str) else "SERVICE",
             scopes=scope_list,
             expires_at=str(body["exp"]) if isinstance(body.get("exp"), (int, float)) else body.get("exp") if isinstance(body.get("exp"), str) else None,
+            project_roles=assigned_roles,
         )
 
 
@@ -153,7 +171,13 @@ def authorize(
         return 401, _error("AUTHENTICATION_FAILED", "authentication failed", request_id)
     resource_type = resource.split(":", 1)[0]
     required_scope = f"{resource_type}:{action}"
-    allowed = required_scope in principal.scopes or f"*:{action}" in principal.scopes or "*" in principal.scopes
+    role_permission = required_scope == "user:write" and "user:write" in (principal.project_roles or [])
+    allowed = (
+        required_scope in principal.scopes
+        or f"*:{action}" in principal.scopes
+        or "*" in principal.scopes
+        or role_permission
+    )
     if not allowed:
         return 200, {"allowed": False, "request_id": request_id}
     return 200, {

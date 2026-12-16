@@ -107,7 +107,7 @@ class NginxRuntime:
     def _nginx_running(self) -> bool:
         try:
             pid = int(self.nginx_pid.read_text(encoding="utf-8").strip())
-        except OSError, ValueError:
+        except (OSError, ValueError):
             return False
         try:
             os.kill(pid, 0)

@@ -12,6 +12,7 @@ from .api import MasterApi
 from .agent_client import WebAgentClient
 from .auth import AuthenticationClient
 from .fastapi import create_app
+from .persistence.models import Base
 from .services import (
     MasterDatabaseServiceService,
     MasterDatabaseUserService,
@@ -89,6 +90,8 @@ def create_master_app(
         raise RuntimeError("AUTH_SERVICE_URL is required")
 
     engine = engine_factory(database_url)
+    if os.environ.get("MASTER_CREATE_SCHEMA", "").lower() == "true":
+        Base.metadata.create_all(engine)
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
     master_agent_token = os.environ.get("MASTER_AGENT_TOKEN", "")
     web_agent_client = (

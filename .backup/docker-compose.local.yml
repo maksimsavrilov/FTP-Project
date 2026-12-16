@@ -1,0 +1,194 @@
+services:
+  master:
+    build:
+      context: .
+      dockerfile: master/Dockerfile
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:local-dev-password@postgres:5432/master?sslmode=disable}
+      AUTH_SERVICE_URL: http://auth:8001
+      MASTER_AGENT_TOKEN: ${MASTER_AGENT_TOKEN:-local-dev-agent-token}
+      NODE_BOOTSTRAP_CREDENTIAL: ${NODE_BOOTSTRAP_CREDENTIAL:-local-dev-bootstrap-credential}
+      NODE_CREDENTIAL_SECRET: ${NODE_CREDENTIAL_SECRET:-local-dev-node-secret}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      auth:
+        condition: service_started
+    networks:
+      - hosting
+      - zitadel
+    restart: unless-stopped
+
+  auth:
+    build:
+      context: .
+      dockerfile: auth/Dockerfile
+    environment:
+      ZITADEL_URL: http://zitadel-api:8080
+      ZITADEL_ISSUER: http://localhost:8080
+      AUTH_LOGIN_REDIRECT_URI: http://localhost:8001/v1/login/callback
+      ZITADEL_CLIENT_ID: ${ZITADEL_CLIENT_ID:-local-dev-client}
+      ZITADEL_CLIENT_SECRET: ${ZITADEL_CLIENT_SECRET:-local-dev-client-secret}
+    ports:
+      - "127.0.0.1:8001:8001"
+    depends_on:
+      zitadel-api:
+        condition: service_healthy
+    networks:
+      - hosting
+      - zitadel
+    restart: unless-stopped
+
+  web-agent:
+    build:
+      context: .
+      dockerfile: agents/web_agent/Dockerfile
+    environment:
+      MASTER_AGENT_TOKEN: ${MASTER_AGENT_TOKEN:-local-dev-agent-token}
+      MASTER_SERVICE_URL: http://master:8000
+      NODE_BOOTSTRAP_CREDENTIAL: ${NODE_BOOTSTRAP_CREDENTIAL:-local-dev-bootstrap-credential}
+      WEB_AGENT_HOSTNAME: web-agent
+      WEB_AGENT_HOST: 0.0.0.0
+      WEB_AGENT_PORT: 8002
+      WEB_AGENT_LOG_LEVEL: info
+      WEB_SERVICE_SOCKET: /run/web-service/adapter.sock
+    volumes:
+      - web-adapter-socket:/run/web-service
+    depends_on:
+      web-service:
+        condition: service_healthy
+    networks:
+      - hosting
+    restart: unless-stopped
+
+  web-service:
+    build:
+      context: .
+      dockerfile: agents/web_service/Dockerfile
+    environment:
+      WEB_SERVICE_SOCKET: /run/web-service/adapter.sock
+    ports:
+      - "127.0.0.1:8081:80"
+    volumes:
+      - web-adapter-socket:/run/web-service
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - >-
+          import socket; s=socket.socket(socket.AF_UNIX); s.settimeout(2);
+          s.connect('/run/web-service/adapter.sock');
+          s.sendall(b'GET /health HTTP/1.0\r\nHost: localhost\r\n\r\n');
+          assert b'200 OK' in s.recv(1024)
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    networks:
+      - hosting
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17.2
+    environment:
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:-local-dev-password}
+      POSTGRES_DB: ${POSTGRES_DB:-master}
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -d ${POSTGRES_DB:-master} -U ${POSTGRES_ADMIN_USER:-postgres}
+      interval: 10s
+      timeout: 30s
+      retries: 10
+      start_period: 20s
+    volumes:
+      - postgres-data:/var/lib/postgresql/data:rw
+      - ./postgres-init.sql:/docker-entrypoint-initdb.d/10-databases.sql:ro
+    networks:
+      - hosting
+      - zitadel
+    restart: unless-stopped
+
+  zitadel-api:
+    image: ghcr.io/zitadel/zitadel:2.71.6
+    user: "0"
+    command: start-from-init --masterkey "${ZITADEL_MASTERKEY:-local-dev-masterkey-32-characters!}"
+    environment:
+      ZITADEL_PORT: 8080
+      ZITADEL_EXTERNALDOMAIN: localhost
+      ZITADEL_EXTERNALPORT: 8080
+      ZITADEL_EXTERNALSECURE: false
+      ZITADEL_TLS_ENABLED: false
+      ZITADEL_DATABASE_POSTGRES_DSN: postgresql://postgres:${POSTGRES_ADMIN_PASSWORD:-local-dev-password}@postgres:5432/zitadel?sslmode=disable
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED: false
+      ZITADEL_FIRSTINSTANCE_LOGINCLIENTPATPATH: /zitadel/bootstrap/login-client.pat
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_USERNAME: login-client
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_MACHINE_NAME: Automatically Initialized IAM_LOGIN_CLIENT
+      ZITADEL_FIRSTINSTANCE_ORG_LOGINCLIENT_PAT_EXPIRATIONDATE: "2099-01-01T00:00:00Z"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: true
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: http://localhost:3000/ui/v2/login/
+      ZITADEL_OIDC_DEFAULTLOGINURLV2: http://localhost:3000/ui/v2/login/login?authRequest=
+      ZITADEL_OIDC_DEFAULTLOGOUTURLV2: http://localhost:3000/ui/v2/login/logout?post_logout_redirect=
+      ZITADEL_SAML_DEFAULTLOGINURLV2: http://localhost:3000/ui/v2/login/login?samlRequest=
+      ZITADEL_LOGSTORE_ACCESS_STDOUT_ENABLED: true
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test:
+        - CMD
+        - /app/zitadel
+        - ready
+      interval: 10s
+      timeout: 30s
+      retries: 12
+      start_period: 20s
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap:rw
+    networks:
+      - zitadel
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  zitadel-login:
+    image: ghcr.io/zitadel/zitadel-login:2.71.6
+    user: "0"
+    environment:
+      ZITADEL_API_URL: http://zitadel-api:8080
+      NEXT_PUBLIC_BASE_PATH: /ui/v2/login
+      ZITADEL_SERVICE_USER_TOKEN_FILE: /zitadel/bootstrap/login-client.pat
+      CUSTOM_REQUEST_HEADERS: Host:localhost,X-Forwarded-Proto:http
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test:
+        - CMD
+        - /bin/sh
+        - -c
+        - node /app/healthcheck.mjs http://localhost:3000/ui/v2/login/healthy
+      interval: 10s
+      timeout: 30s
+      retries: 12
+      start_period: 20s
+    volumes:
+      - zitadel-bootstrap:/zitadel/bootstrap:ro
+    networks:
+      - zitadel
+    depends_on:
+      zitadel-api:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  zitadel:
+  hosting:
+
+volumes:
+  postgres-data:
+  zitadel-bootstrap:
+  web-adapter-socket:

@@ -1,11 +1,12 @@
 import asyncio
 import json
 import unittest
+from urllib.parse import parse_qs, urlsplit
 
 from starlette.requests import Request
 
 from auth.fastapi import create_app
-from auth.service import IntrospectionResult, ZitadelClient
+from auth.service import IntrospectionResult, ZitadelClient, authorize
 
 
 class FakeClient:
@@ -37,6 +38,9 @@ class AuthenticationServiceTests(unittest.TestCase):
                     "scope": "service:read",
                     "exp": 123,
                     "token_type": "Bearer",
+                    "urn:zitadel:iam:org:project:roles": {
+                        "user:write": {"org-1": "example.local"},
+                    },
                 }).encode()
 
             def __enter__(self):
@@ -53,7 +57,37 @@ class AuthenticationServiceTests(unittest.TestCase):
 
         self.assertEqual(result.subject_type, "USER")
         self.assertEqual(result.expires_at, "123")
+        self.assertEqual(result.project_roles, ["user:write"])
         self.assertIn("token_type_hint=access_token", captured["body"])
+
+    def test_login_authorization_requests_user_write_project_role(self):
+        url = ZitadelClient("https://zitadel.example", "client", "secret").authorization_url(
+            "https://zitadel.example", "client", "http://auth/callback", "state-1"
+        )
+
+        scopes = parse_qs(urlsplit(url).query)["scope"][0].split()
+
+        self.assertIn("urn:zitadel:iam:org:project:role:user:write", scopes)
+
+    def test_authorize_allows_user_write_project_role(self):
+        class RoleClient:
+            def introspect(self, credential):
+                return IntrospectionResult("user-1", "USER", [], None, ["user:write"])
+
+        status, body = authorize(RoleClient(), "token", "user:user-1", "write", None, "req-1")
+
+        self.assertEqual(status, 200)
+        self.assertTrue(body["allowed"])
+
+    def test_authorize_denies_user_write_when_project_role_is_absent(self):
+        class RoleClient:
+            def introspect(self, credential):
+                return IntrospectionResult("user-1", "USER", [], None, [])
+
+        status, body = authorize(RoleClient(), "token", "user:user-1", "write", None, "req-1")
+
+        self.assertEqual(status, 200)
+        self.assertFalse(body["allowed"])
 
     def test_login_redirects_to_zitadel_and_callback_returns_access_token(self):
         client = FakeClient()

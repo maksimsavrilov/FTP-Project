@@ -155,7 +155,7 @@ The CLI is intended to provide commands such as:
 ```bash
 ftp-project login
 
-ftp-project user create alice
+ftp-project user create
 
 ftp-project domain create example.com
 
@@ -298,21 +298,119 @@ docs/domain-model.md
 docs/implementation-boundaries.md
 ```
 
-## Production authorization
+## Local Podman demonstration
 
-The production stack requires a confidential ZITADEL OAuth client for the
-Authentication Service. Create the client in ZITADEL, grant it permission to
-introspect tokens, and place its credentials in a local `.env` copied from
-`.env.example`:
+This procedure runs the Master, Authentication Service, PostgreSQL, Web Agent,
+Web service, and ZITADEL on one machine. It uses `docker-compose.prod.yml` in a
+local HTTP configuration; it is not a production deployment.
+
+### Prepare and start
+
+From the repository root, create `.env` only if it does not already exist:
 
 ```sh
-cp .env.example .env
+test -e .env || cp .env.example .env
 ```
 
-Set `ZITADEL_CLIENT_ID` and `ZITADEL_CLIENT_SECRET` before starting the
-production stack. Compose fails during configuration when either value is
-missing, so the Authentication Service cannot silently start without a
-configured ZITADEL client.
+If `.env` already exists, keep it and check that its values match the local
+settings in `.env.example`. The example contains local-only database and
+service credentials; do not reuse them outside this demonstration.
+
+Start the stack and inspect its health:
+
+```sh
+podman compose --env-file .env -f docker-compose.prod.yml up -d --build
+podman compose --env-file .env -f docker-compose.prod.yml ps
+```
+
+For this local mode, Master creates missing database tables at startup; this
+bootstrap is not a schema migration system.
+
+The official PostgreSQL and ZITADEL API/login images must be pulled from their
+registries on first use unless they are already cached. Building the project
+images also needs their base images unless those are cached. Stop the stack
+without deleting its database or ZITADEL state with:
+
+```sh
+podman compose --env-file .env -f docker-compose.prod.yml down
+```
+
+The local endpoints are:
+
+| Service | URL |
+| --- | --- |
+| Master API | `http://localhost:8000` |
+| Authentication Service | `http://localhost:8001` |
+| Web Agent | `http://localhost:8002` |
+| ZITADEL issuer | `http://identity.localhost:8080` |
+| ZITADEL Console | `http://identity.localhost:8080/ui/console/` |
+| ZITADEL Login V2 | `http://identity.localhost:8080/ui/v2/login/` |
+| Existing-volume Login V2 compatibility URL | `http://localhost:3000/ui/v2/login/` |
+| OAuth callback | `http://localhost:8001/v1/login/callback` |
+| Web service | `http://localhost:${WEB_SERVICE_HTTP_PORT}` (default `8081`) |
+
+Master, Auth, Web Agent, and Web service are published only on loopback.
+PostgreSQL is reachable through the Compose network, not a host port.
+The Web service port is for hosted sites after a website configuration has
+been provisioned; the adapter's container health check works before then.
+
+### Configure ZITADEL
+
+Open the ZITADEL Console at `http://identity.localhost:8080/ui/console/`. For
+Login V2, use `http://identity.localhost:8080/ui/v2/login/`; `/ui/login` is
+ZITADEL's legacy Login V1 path. The local Traefik proxy routes `/ui/v2/login`
+to the Login UI container and other ZITADEL paths to the API. On a fresh local
+instance, sign in as `zitadel-admin@identity.localhost` with the default
+initial password `Password1!`(zitadel-admin@zitadel.localhost and Password1!).
+Change it in the Console before using this
+instance beyond the demo. These defaults apply only to a newly initialized
+ZITADEL data volume. If reusing the volume from the earlier local Compose setup,
+its stored Login V2 base URI may still point to port `3000`; that direct URL is
+kept available until you update the Login V2 base URI in the Console to
+`http://identity.localhost:8080/ui/v2/login/`. ZITADEL applies the Compose
+instance settings only when initializing a new data volume.
+
+In the Console:
+
+1. Create a project and add a role whose **key** is exactly `user:write`.
+2. Create a Web application in that project with the authorization-code grant
+   and client-secret authentication. Set its redirect URI to exactly
+   `http://localhost:8001/v1/login/callback`.
+3. Create a ZITADEL user for the demonstration. In the project's **Role
+   Assignments**, assign that user the role with the exact key `user:write`.
+4. Copy the application's client ID and client secret into `ZITADEL_CLIENT_ID`
+   and `ZITADEL_CLIENT_SECRET` in `.env`.
+
+Recreate Auth so it reads the new credentials:
+
+```sh
+podman compose --env-file .env -f docker-compose.prod.yml up -d --force-recreate auth
+```
+
+### Log in and demonstrate Master access
+
+Install the CLI environment, then start login without opening a browser
+automatically:
+
+```sh
+uv sync --frozen
+uv run ftp-project login --no-browser
+```
+
+Open the printed ZITADEL authorization URL in a browser. Sign in as the
+demonstration user, then paste the full callback URL from the browser into the
+CLI prompt. The CLI stores the access token locally.
+
+Create a Master user through the authenticated CLI-to-Master API path:
+
+```sh
+uv run ftp-project user create
+```
+
+The ZITADEL `user:write` project role grants the matching Master permission;
+without that role the operation is denied. Master data is stored in the named
+PostgreSQL volume and survives `down` followed by `up`. Do not add `-v` to the
+`down` command unless you intend to delete the local volumes.
 
 ## License
 

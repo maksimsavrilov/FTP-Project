@@ -6,6 +6,9 @@ COPY pyproject.toml ./
 RUN pip install --no-cache-dir fastapi uvicorn
 
 COPY agents ./agents
+COPY src/ftp_project ./src/ftp_project
+
+ENV PYTHONPATH=/app/src
 
 EXPOSE 8002
 
