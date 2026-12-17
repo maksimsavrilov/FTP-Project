@@ -1,0 +1,542 @@
+$boss
+Run autonomous product development.
+
+Objective:
+Deliver the next working product capability of FTP-Project.
+
+Constraints:
+- Maximum 3 product iterations.
+- Maximum 7 technical steps per Architect plan.
+- Boss must perform product acceptance after every completed technical plan.
+- Release each accepted product increment.
+- Do not ask for intermediate approval.
+- Stop only on mandatory blockers or when the iteration limit is reached.
+- Preserve all project invariants and STATE.md ownership rules.
+
+
+# Boss Task: Complete Identity Lifecycle, Authorization and Initial Administrator Bootstrap
+
+## Mission
+
+Complete the existing authentication and authorization implementation in FTP-Project.
+
+The objective is to deliver a working, secure, end-to-end identity lifecycle integrated with ZITADEL and the Master domain model.
+
+This is an extension and completion of the existing architecture, not a redesign.
+
+You are responsible for coordinating Architect, Programmer and Tester agents, validating their work, resolving disagreements, and ensuring that the final implementation is consistent with the repository's architectural rules.
+
+The repository owner performs Git commits and pushes. Do not commit or push unless explicitly instructed.
+
+---
+
+## 1. Mandatory initial inspection
+
+Before making changes, inspect the current repository state.
+
+Read and follow:
+
+- `AGENTS.md`
+- `.agents/skills/boss/SKILL.md`
+- `STATE.md`
+- `README.md`
+- Relevant architecture documentation and Structurizr models
+- Existing Auth and Master implementation
+- Existing tests and deployment configuration
+
+Do not rely on an earlier repository snapshot or previous audit findings without verifying them against the current working tree.
+
+Inspect at least:
+
+- `auth/service.py`
+- `master/auth.py`
+- `master/api/core.py`
+- `master/fastapi.py`
+- `master/composition.py`
+- `master/services/core.py`
+- `master/persistence/models/entities.py`
+- `src/ftp_project/session.py`
+- `docs/domain-model.md`
+- `docs/api-contracts.md`
+- `docker-compose.prod.yml`
+
+Inspect related files as necessary. The list is a starting point, not a limitation.
+
+Record:
+
+1. Current Git branch and HEAD.
+2. Working tree status.
+3. Existing implementation and its actual behavior.
+4. Existing tests and their coverage.
+5. Contradictions between code, documentation and `STATE.md`.
+6. Security weaknesses and missing functionality.
+
+Do not modify files during this initial inspection.
+
+---
+
+## 2. Known implementation context to verify
+
+The previous audit of `main` identified the following existing functionality:
+
+- OIDC Authorization Code login through ZITADEL.
+- Authorization code exchange for access tokens.
+- CLI session storage under `~/.config/ftp-project/session.json` with restrictive file permissions.
+- Access token introspection through ZITADEL.
+- Basic scope and permission checks.
+- Master Authentication Client.
+- `IdentityReference` model/service.
+- `Account` model/service.
+
+The previous audit also identified these potential gaps:
+
+### Identity lifecycle
+
+- `ftp-project user create` appears to create only an internal Master user.
+- No complete ZITADEL Human User provisioning workflow was identified.
+- Identity creation and internal Account creation appear to be separate operations.
+- The internal `User` model does not appear to contain the external identity reference described in `docs/domain-model.md`.
+- No complete automatic mapping between ZITADEL identity and Master domain identity was identified.
+
+### Authorization
+
+- Existing checks appear to rely mainly on OAuth scopes and project roles.
+- No complete resource-aware authorization model was identified.
+- The resource being accessed does not appear to participate consistently in authorization decisions.
+- The relationship between authenticated identity, Master Account, roles, ownership and permissions needs verification.
+
+### Initial administrator
+
+- README describes manual ZITADEL Console setup and assignment of a project role.
+- This does not necessarily create the corresponding Master Administrator account.
+- No protected, one-time initial administrator bootstrap was identified.
+- `Account.role` appears to accept arbitrary strings.
+
+### Fail-closed behavior
+
+The previous audit identified this behavior in `MasterApi._authorize()`:
+
+```python
+if self.authorization_client is None:
+    return
+```
+
+Verify whether this can allow unauthenticated or unauthorized requests in any real runtime composition.
+
+Do not assume that the production composition is insecure merely because an alternative composition permits a missing authorization client. Establish the actual runtime behavior and propose an appropriate fail-closed policy.
+
+### OIDC security
+
+The previous audit found state validation in the CLI callback flow, but did not identify PKCE or nonce handling.
+
+Verify the complete flow and determine which protections are applicable.
+
+### Documentation and project state
+
+The previous audit found that `STATE.md` may lag behind the current `main` HEAD.
+
+Verify this and update project state only after the implementation and tests are complete.
+
+These findings are hypotheses to verify, not instructions to reproduce an earlier audit blindly.
+
+---
+
+## 3. Architectural boundaries
+
+Preserve the existing architectural responsibilities.
+
+### ZITADEL
+
+ZITADEL is responsible for:
+
+- Human identity.
+- Credentials and password management.
+- MFA and authentication policies.
+- OIDC sessions and tokens.
+- External identity lifecycle.
+
+### Auth Service
+
+Auth Service is the integration boundary between FTP-Project and ZITADEL.
+
+It is responsible for:
+
+- OIDC integration.
+- Token validation and introspection.
+- ZITADEL identity provisioning and lifecycle operations.
+- Mapping external identity information to FTP-Project identity references.
+- Translating authentication information into a form understood by Master.
+- Using a dedicated ZITADEL machine identity/service account with least-privilege permissions.
+
+Auth Service must not become the owner of hosting-domain business entities or their permissions.
+
+Do not use a ZITADEL system administrator's personal credentials as the normal service-to-service authentication mechanism.
+
+### Master
+
+Master owns the hosting-domain model and authorization decisions.
+
+It is responsible for:
+
+- Internal users and accounts.
+- Account hierarchy and relationships.
+- Roles and permissions within FTP-Project.
+- Resource ownership and access control.
+- Hosting-domain business rules.
+- Enforcement of authorization on Master API operations.
+
+ZITADEL project roles or OAuth scopes may provide authentication-related claims or coarse-grained access information, but they must not replace Master authorization over hosting resources.
+
+### Other agents and services
+
+Other agents must not call each other directly.
+
+Preserve the existing service boundaries and communication patterns. Do not introduce new cross-agent dependencies to implement this task.
+
+Do not redesign the C4 architecture unless the Architect demonstrates that a specific existing boundary prevents the required functionality.
+
+---
+
+## 4. Target capabilities
+
+The completed system must support the following capabilities.
+
+### 4.1 Identity provisioning and lifecycle
+
+A supported workflow must allow an authorized administrator to create or invite a human identity through ZITADEL and associate it with the corresponding FTP-Project internal records.
+
+The implementation must establish:
+
+- A stable external identity identifier, preferably the immutable ZITADEL subject/user ID.
+- A well-defined mapping between the external identity and the internal Master user.
+- A well-defined relationship between the internal user and one or more Master accounts, if supported by the domain model.
+- Explicit lifecycle and failure handling when one part of a multi-service operation succeeds and another fails.
+- Idempotency or duplicate protection for provisioning operations.
+- Clear behavior when an external identity already exists.
+- Safe handling of deleted, suspended or otherwise inactive identities.
+
+Do not assume that a distributed operation across ZITADEL and Master can be made transactionally atomic.
+
+Architect must define the consistency and recovery strategy.
+
+Do not duplicate external identity data unnecessarily across domain entities.
+
+Resolve any discrepancy between `docs/domain-model.md` and the actual persistence model.
+
+### 4.2 Authorization
+
+Implement a coherent authorization flow.
+
+At minimum, the authorization decision must be based on:
+
+- Authenticated external identity.
+- Corresponding internal Master user.
+- Relevant Master account.
+- Role and permission assignments.
+- Resource being accessed.
+- Ownership or other applicable domain relationships.
+- Operation being requested.
+
+The Master must enforce authorization on protected operations.
+
+A valid ZITADEL token alone must not grant unrestricted access to hosting resources.
+
+The implementation must define:
+
+- Authentication versus authorization responsibilities.
+- Role and permission representation.
+- Account hierarchy semantics.
+- Resource ownership checks.
+- Cross-account access rules.
+- Administrator privileges.
+- Behavior for missing or ambiguous identity mappings.
+- Behavior for missing authorization context.
+- Consistent `401 Unauthorized` versus `403 Forbidden` responses.
+
+All protected operations must fail closed.
+
+Public endpoints and explicitly exempted operations must be identified and documented rather than implicitly bypassing authorization.
+
+Do not implement an unnecessarily complex permission framework. Prefer the smallest coherent model that supports the existing domain and expected hosting operations.
+
+### 4.3 Initial Administrator Bootstrap
+
+Provide a secure, repeatable and auditable procedure for creating the initial FTP-Project Administrator.
+
+The bootstrap must:
+
+- Work on a clean installation.
+- Establish or identify the initial ZITADEL identity.
+- Create the corresponding internal Master identity/account records.
+- Assign the initial administrative role and permissions.
+- Prevent unauthorized users from invoking bootstrap.
+- Prevent subsequent invocations from creating additional initial administrators or escalating privileges.
+- Handle interrupted and partially completed bootstrap operations safely.
+- Avoid hardcoded passwords, credentials or identity IDs.
+- Be documented as an explicit operational procedure.
+
+The procedure must be safe under concurrent invocation.
+
+Architect must specify the trust boundary and how bootstrap authorization is established before a normal administrator exists.
+
+Do not assume that assigning a ZITADEL project role alone creates a Master Administrator.
+
+### 4.4 CLI workflow
+
+Provide a coherent CLI experience for identity and hosting-domain user management.
+
+Review existing command names before introducing new ones.
+
+The CLI should make the distinction between these operations explicit:
+
+- Authentication/identity operations involving ZITADEL.
+- Hosting-domain user/account operations involving Master.
+
+Where appropriate, provide an orchestration command that performs both operations while preserving service boundaries.
+
+The CLI must provide useful error messages for:
+
+- ZITADEL provisioning failures.
+- Master persistence failures.
+- Duplicate identities.
+- Missing identity mappings.
+- Insufficient privileges.
+- Incomplete or interrupted operations.
+
+Do not expose access tokens, client secrets or other credentials in terminal output or logs.
+
+---
+
+## 5. Security requirements
+
+Treat security as a core acceptance criterion.
+
+Verify and implement as appropriate:
+
+- OIDC Authorization Code flow with PKCE for CLI/browser authentication.
+- State validation.
+- Nonce validation where applicable.
+- Secure token handling.
+- Restrictive session file permissions.
+- No secrets in logs or error messages.
+- Least-privilege machine identity for Auth Service.
+- Proper authentication of Auth-to-ZITADEL API calls.
+- Fail-closed behavior for protected Master operations.
+- Protection against privilege escalation.
+- Protection against account/tenant boundary violations.
+- Protection against duplicate or concurrent bootstrap.
+- Explicit public endpoint policy.
+- Appropriate behavior for inactive or deleted identities.
+
+Do not add security mechanisms without understanding the existing flow and deployment constraints.
+
+Document any security limitations that cannot be addressed within this task.
+
+---
+
+## 6. Required agent workflow
+
+### Phase A — Audit
+
+Assign Architect to inspect the existing implementation and produce a concise gap analysis.
+
+Architect must distinguish:
+
+- Existing and working functionality.
+- Existing but incomplete functionality.
+- Missing functionality.
+- Security defects.
+- Documentation inconsistencies.
+
+Programmer and Tester may assist with read-only investigation.
+
+No implementation changes during this phase.
+
+### Phase B — Architecture proposal
+
+Architect must produce an implementation plan covering:
+
+1. Identity lifecycle and external/internal identity mapping.
+2. Master authorization model.
+3. Resource ownership and account hierarchy.
+4. Initial Administrator bootstrap.
+5. Auth Service to ZITADEL provisioning permissions and API usage.
+6. CLI command structure.
+7. Error handling and distributed-operation recovery.
+8. Security controls.
+9. Persistence changes and migrations.
+10. Required tests.
+11. Documentation and deployment changes.
+
+The plan must identify exact files/modules expected to change and explain why.
+
+It must reuse existing components where possible.
+
+It must explicitly identify any required changes to the domain model and API contracts.
+
+It must identify the minimum ZITADEL configuration and machine identity permissions required. Use least privilege.
+
+Do not let Architect silently redefine unrelated architecture.
+
+### Phase C — Plan review gate
+
+Present the audit findings and architecture proposal to the repository owner.
+
+Wait for explicit approval before starting implementation.
+
+Do not interpret silence or a general request to continue as approval of a materially different architecture.
+
+### Phase D — Implementation
+
+After approval:
+
+1. Assign implementation tasks to Programmer.
+2. Keep changes aligned with the approved plan.
+3. Require small, coherent implementation steps.
+4. Have Tester independently review and test each completed capability.
+5. Resolve defects before moving to the next capability.
+6. Revisit architecture only when implementation reveals a material issue.
+
+Suggested implementation order:
+
+1. Persistence model and identity mapping.
+2. Auth Service provisioning integration.
+3. Master identity/account lifecycle.
+4. Master authorization enforcement.
+5. Initial Administrator bootstrap.
+6. CLI workflows.
+7. Deployment and documentation.
+8. End-to-end verification.
+
+The exact order may change if Architect justifies a better dependency sequence.
+
+### Phase E — Verification
+
+Tester must independently verify the implementation.
+
+Do not accept Programmer's statement that something works as evidence.
+
+Run the appropriate unit, integration and end-to-end tests.
+
+At minimum, verify the following scenarios:
+
+#### Identity lifecycle
+
+- Create a new identity.
+- Associate it with a Master user/account.
+- Authenticate with the new identity.
+- Handle duplicate provisioning.
+- Handle a failed or interrupted provisioning operation.
+- Reject an unknown or inactive identity.
+- Ensure an external identity cannot be mapped ambiguously.
+
+#### Authorization
+
+- Unauthenticated request to a protected endpoint.
+- Authenticated user without the required permission.
+- User accessing an owned resource.
+- User accessing another account's resource.
+- Reseller/customer account hierarchy access, where applicable.
+- Administrator access.
+- Missing or invalid authorization context.
+- Direct API invocation that attempts to bypass CLI restrictions.
+
+#### Bootstrap
+
+- Bootstrap on a clean installation.
+- Successful creation of the initial administrator.
+- Repeated bootstrap invocation.
+- Concurrent bootstrap invocation.
+- Unauthorized bootstrap attempt.
+- Interrupted bootstrap and recovery.
+- No unintended privilege escalation.
+
+#### OIDC and session security
+
+- Invalid state.
+- Invalid or expired token.
+- PKCE verification.
+- Session storage permissions.
+- No secrets in logs.
+
+Do not claim that a scenario is tested if it was not actually executed.
+
+### Phase F — Finalization
+
+After successful implementation and verification:
+
+- Update `STATE.md` to reflect the actual repository state.
+- Update README and relevant operational documentation.
+- Update API contracts and domain documentation where needed.
+- Ensure deployment configuration is consistent.
+- Remove obsolete or contradictory instructions.
+- Report remaining limitations and unverified scenarios.
+
+Do not update architecture diagrams unless the approved implementation requires an actual architectural change.
+
+---
+
+## 7. Iteration and scope control
+
+Follow the iteration and agent coordination rules in `.agents/skills/boss/SKILL.md`.
+
+In particular:
+
+- Keep Architect, Programmer and Tester responsibilities distinct.
+- Do not let Programmer make unreviewed architectural decisions.
+- Do not let Tester merely repeat Programmer's claims.
+- Require concrete evidence for completed work.
+- Limit repair/replanning cycles according to the Boss skill.
+- Escalate unresolved architectural or security decisions to the repository owner.
+- Do not expand scope into unrelated services or features.
+
+If the task proves too large for one iteration, divide it into clearly defined milestones. Preserve a working repository state at each milestone.
+
+---
+
+## 8. Definition of Done
+
+The task is complete only when all of the following are true:
+
+1. A human identity can be provisioned through the supported ZITADEL integration.
+2. The external identity is reliably associated with the internal Master user/account.
+3. The identity lifecycle has defined failure, duplicate and recovery behavior.
+4. Master enforces resource-aware authorization.
+5. Protected operations fail closed.
+6. Initial Administrator bootstrap works securely on a clean installation.
+7. Bootstrap cannot be used to create unauthorized administrators or escalate privileges.
+8. CLI workflows support the intended identity and user-management lifecycle.
+9. Relevant automated tests pass.
+10. The critical end-to-end scenarios have been executed and their results recorded.
+11. Documentation matches the actual implementation.
+12. `STATE.md` accurately describes the resulting repository state.
+13. No unrelated architecture or domain-model changes have been introduced.
+
+---
+
+## 9. Final report
+
+Provide a concise but evidence-based report containing:
+
+- Initial repository HEAD and final HEAD.
+- Summary of the original gaps.
+- Architecture decisions approved and implemented.
+- Files/modules changed.
+- Database migrations added.
+- ZITADEL configuration and permissions required.
+- CLI commands and example workflows.
+- Tests executed and their actual results.
+- End-to-end scenarios verified.
+- Known limitations and outstanding work.
+- Documentation and `STATE.md` updates.
+
+Clearly distinguish:
+
+- Implemented and tested.
+- Implemented but not fully verified.
+- Not implemented.
+- Blocked by external configuration or infrastructure.
+
+Do not report a capability as complete merely because its code exists.
+
+The repository owner will review the final result and perform Git commits and pushes.
